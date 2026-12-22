@@ -1,11 +1,7 @@
 let S = DEFAULTS, filter = 'All';
-const date = d => d ? new Date(d + 'T00:00').toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' }) : '';
-const yt = u => (u.match(/(?:youtu\.be\/|youtube\.com\/(?:watch\?v=|shorts\/|embed\/))([\w-]{11})/) || [])[1];
-const vimeo = u => (u.match(/vimeo\.com\/(\d+)/) || [])[1];
-const poster = v => v.thumb || (yt(v.video) ? `https://i.ytimg.com/vi/${yt(v.video)}/hqdefault.jpg` : v.videoId ? v.video.replace('/upload/', '/upload/so_2/').replace(/\.\w+$/, '.jpg') : '');
 const card = v => `<button class="card${v.category === 'Reels' ? ' reel' : ''}" data-id="${esc(v.id)}">
 <span class="frame">${safe(poster(v)) ? `<img src="${safe(poster(v))}" alt="" loading="lazy">` : ''}<i>Play</i></span>
-<strong>${esc(v.title)}</strong><small>${[v.couple, date(v.date), v.category].filter(Boolean).map(esc).join(', ')}</small></button>`;
+<strong>${esc(v.title)}</strong>${v.couple ? `<em>${esc(v.couple)}</em>` : ''}<small>${[date(v.date), v.category].filter(Boolean).map(x => `<span>${esc(x)}</span>`).join('')}</small></button>`;
 const grid = (l, cls = '') => l.length ? `<div class="grid ${cls}">${l.map(card).join('')}</div>` : '<p class="empty">New films are coming soon.</p>';
 const section = (title, body) => `<section><h2>${esc(title)}</h2>${body}</section>`;
 const img = (u, cls) => safe(u) ? `<img class="${cls}" src="${safe(u)}" alt="">` : '';
@@ -33,13 +29,21 @@ document.addEventListener('click', e => {
   if (c) { filter = c.dataset.cat; render(); }
   if (!f) return;
   const v = S.videos.find(x => x.id === f.dataset.id);
-  const embed = yt(v.video) ? `https://www.youtube-nocookie.com/embed/${yt(v.video)}?autoplay=1` : vimeo(v.video) ? `https://player.vimeo.com/video/${vimeo(v.video)}?autoplay=1` : '';
-  $('#screen').innerHTML = embed ? `<iframe src="${embed}" allow="autoplay; fullscreen" allowfullscreen title="${esc(v.title)}"></iframe>` : `<video src="${safe(v.video)}" controls autoplay playsinline></video>`;
-  $('#info').textContent = [v.title, v.couple, date(v.date), v.description].filter(Boolean).join('. ');
+  const player = embed(v.video);
+  $('#screen').innerHTML = player ? `<iframe src="${esc(player.src)}" allow="autoplay; fullscreen; picture-in-picture" allowfullscreen title="${esc(v.title)}"></iframe>` : `<video src="${safe(v.video)}" poster="${safe(poster(v))}" controls autoplay playsinline></video>`;
+  $('#info').innerHTML = `<strong>${esc(v.title)}</strong><small>${[v.couple, date(v.date), v.category].filter(Boolean).map(x => `<span>${esc(x)}</span>`).join('')}</small>${v.description ? `<span class="about">${esc(v.description)}</span>` : ''}`;
   $('#player').showModal();
 });
 $('#close').onclick = () => $('#player').close();
 $('#player').onclose = () => $('#screen').innerHTML = '';
+// YouTube only has a sharp cover for some films, so it replaces the standard one after it is known to exist.
+document.addEventListener('load', e => {
+  const [, id] = /^https:\/\/i\.ytimg\.com\/vi\/([\w-]+)\/hqdefault/.exec(e.target.src || '') || [];
+  if (!id) return;
+  const big = new Image();
+  big.onload = () => { if (big.naturalWidth > 480) e.target.src = big.src; };
+  big.src = `https://i.ytimg.com/vi/${id}/maxresdefault.jpg`;
+}, true);
 addEventListener('hashchange', () => { render(); scrollTo(0, 0); });
 api('content').then(d => { S = { ...DEFAULTS, ...d }; document.title = S.brand; render(); })
   .catch(() => $('#app').innerHTML = '<section><p>The films could not load. Please refresh the page.</p></section>');
